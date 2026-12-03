@@ -96,9 +96,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:20px}
     <p class="lede" data-i="lede"></p>
     <p class="teaser" data-i="teaser"></p>
     <div class="stores">
+      <div class="store"><img class="as" src="a/as-en.svg" alt="App Store"><small data-i="soon"></small></div>
       <div class="store"><a href="https://play.google.com/store/apps/details?id=com.swiffstudio.dunnga" target="_blank" rel="noopener" aria-label="Google Play"><img class="gp" src="a/gp-en.svg" alt="Google Play"></a></div>
-      <div class="store"><img src="a/appstore.svg" alt="App Store"><small data-i="soon"></small></div>
-      <div class="store"><div class="desk"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3b1d12" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><div><span data-i="desk"></span>Windows · Mac</div></div><small data-i="soon"></small></div>
+      <div class="store"><img class="ms" src="a/ms-en.svg" alt="Microsoft Store"><small data-i="soon"></small></div>
     </div>
   </div>
   <div class="stage" aria-hidden="true">
@@ -128,7 +128,7 @@ const sel=document.getElementById("sel");
 function setLang(l){const t=T[l]||T.en;
   document.documentElement.lang=l.replace("_","-"); document.documentElement.dir=l==="ar"?"rtl":"ltr";
   document.querySelectorAll("[data-i]").forEach(e=>{const v=t[e.dataset.i];if(v!=null)e.textContent=v});
-  const gp=document.querySelector(".gp"); if(gp) gp.src="a/gp-"+(GP.includes(l)?l:"en")+".svg";
+  const gp=document.querySelector(".gp"); if(gp) gp.src="a/gp-"+(GP.includes(l)?l:"en")+".svg"; const ms=document.querySelector(".ms"); if(ms) ms.src="a/ms-"+l+".svg"; const as=document.querySelector(".as"); if(as) as.src="a/as-"+l+".svg";
   const lb=document.getElementById("lbody"); if(lb){const doc=(L[lb.dataset.k][l]||L[lb.dataset.k].en);
     lb.innerHTML=""; doc.forEach(([h,ps])=>{const H=document.createElement("h2");H.textContent=h;lb.appendChild(H);
       ps.forEach(s=>{const p=document.createElement("p");p.textContent=s;lb.appendChild(p)})});
