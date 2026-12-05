@@ -10,7 +10,7 @@ class DunngaDunya {
     this.splats = []; this.zeds = []; this.sleeping = false; this.pose = 0;
     this.sceneAge = 0; this.hardFall = false; this.swing = 0; this.swingV = 0; this.pivotH = 0; this.tgtDx = 0; this.tgtDy = 0; this.fingerX = 0; this.prevFingerX = 0; this.fingerVx = 0; this.fingerAx = 0; this.lastFingerY = 0;
     this.plats = []; this.on = null; this.pendingCare = -1;   // masaustu: pencere ust kenarlari (platform) ve uzerinde durulan
-    this.dragging = false; this.falling = false; this.vy = 0; this.vx = 0; this.fingerVy = 0; this.prevFingerY = 0; this.sekme = 0; this.carpmaHizi = 0; this.grabDx = 0; this.grabDy = 0; this.dragT = 0;
+    this.dragging = false; this.falling = false; this.vy = 0; this.vx = 0; this.fingerVy = 0; this.prevFingerY = 0; this.sekme = 0; this.carpmaHizi = 0; this.ezilT = 9; this.ezilG = 0; this.grabDx = 0; this.grabDy = 0; this.dragT = 0;
     this.actor = null; this.scene = 0; this.sceneStage = 0;
     // bakim (evcil hayvan): 0 ac, 1 su, 2 temiz, 3 uyku; 1 = dolu. Hafif: olmez, ihmal edilince somurtur.
     this.need = [1, 1, 1, 1]; this.NEED_H = [5, 4, 20, 16]; this.NIGHT_MUL = [0.3, 0.3, 0.5, 1];   // v2: yem ~2,5 sa, su ~2 sa, banyo gunde bir, uyku ogleden sonra
@@ -583,6 +583,7 @@ class DunngaDunya {
   }
 
   update(dt) {
+    this.ezilT += dt;
     if (!this.W) return;
     this.tickNeeds(dt);
     this.stepFx(dt);
@@ -600,8 +601,8 @@ class DunngaDunya {
       this.vy += 9.8 * 1.6 * ppm * dt; this.footY += this.vy * dt; this.dragT += dt;
       if (this.vx) {   // yatay ucus: hava surtunmesi, ekran kenarlarindan seker
         this.x += this.vx * dt; this.vx *= Math.exp(-0.35 * dt);
-        if (this.x < m) { this.x = m; this.vx = Math.abs(this.vx) * 0.55; this.swingV += 4; this.cizgi(); }
-        else if (this.x > this.W - m) { this.x = this.W - m; this.vx = -Math.abs(this.vx) * 0.55; this.swingV -= 4; this.cizgi(); }
+        if (this.x < m) { this.x = m; this.vx = Math.abs(this.vx) * 0.55; this.swingV += 1.6; this.cizgi(); }
+        else if (this.x > this.W - m) { this.x = this.W - m; this.vx = -Math.abs(this.vx) * 0.55; this.swingV -= 1.6; this.cizgi(); }
         if (Math.abs(this.vx) < 0.15 * ppm) this.vx = 0;
       }
       const tavan = 1.3 * ppm;   // basi ekranin ustune carpar
@@ -611,9 +612,11 @@ class DunngaDunya {
         const p = this.landPlat(y0, this.footY), zem = p ? p.y : (this.footY >= this.zemin ? this.zemin : null);
         if (zem != null) {
           if (!this.sekme) this.carpmaHizi = this.vy;
-          const sekmeHizi = this.vy * 0.42;
-          if (sekmeHizi > 0.8 * ppm && this.sekme < 3) {   // yere carpip biraz seker
-            this.footY = zem; this.vy = -sekmeHizi; this.vx *= 0.7; this.sekme++; this.swingV += (Math.random() - 0.5) * 6; this.cizgi();
+          const g0 = 9.8 * 1.6 * ppm, sert = this.carpmaHizi > Math.sqrt(2 * g0 * 0.5 * this.H);
+          const sekmeHizi = this.vy * 0.34;
+          this.ezilT = 0; this.ezilG = Math.min(1, this.vy / (4 * ppm));
+          if (!sert && sekmeHizi > 0.9 * ppm && this.sekme < 2) {   // ayaklarinin ustune konar, kucukce zipiar
+            this.footY = zem; this.vy = -sekmeHizi; this.vx *= this.sekme ? 0 : 0.2; this.sekme++; this.swing = 0; this.swingV = 0; this.front = true; this.cizgi();
           } else {
             if (p) this.on = { id: p.id, wl: p.wl, y: p.y, l: p.l, r: p.r }; else this.on = null;
             this.land();
@@ -699,8 +702,8 @@ class DunngaDunya {
     if (cur.careAfter != null) this.care(cur.careAfter);   // pencereden inip bakima gecer
   }
   cizgi() { if (this.onCarpma) try { this.onCarpma(); } catch (e) { } }
-  airClip() { const n = this.dragging ? 'kb_panik' : 'balon_dus'; return this.clip(n) ? n : 'on_kizgin'; }
-  animDrag() { const c = this.clip(this.airClip()); if (!c) return; const n = c.n, a = this.dragging ? Math.min(n - 1, Math.floor(n / 3)) : 0; this.frameIdx = a + Math.floor(this.dragT * c.fps) % Math.max(1, n - a); }
+  airClip() { const n = this.dragging ? 'kb_panik' : (this.sekme > 0 ? 'on_bosta' : 'balon_dus'); return this.clip(n) ? n : 'on_kizgin'; }
+  animDrag() { const c = this.clip(this.airClip()); if (!c) return; if (this.sekme > 0) { this.frameIdx = 0; return; } const n = c.n, a = this.dragging ? Math.min(n - 1, Math.floor(n / 3)) : 0; this.frameIdx = a + Math.floor(this.dragT * c.fps) % Math.max(1, n - a); }
   // ensesinden tutulmus sarkac: farenin yatay ivmesi govdeyi ters yone savurur, sonra sonumlenir
   swingStep(dt) {
     const L = Math.max(20, this.pivotH), gr = 9.8 * this.pxPerMeter();
@@ -743,6 +746,7 @@ class DunngaDunya {
     this.zeds = this.zeds.filter(z => z.age <= 2.6);
   }
   havada() { return this.dragging || this.falling; }
+  yerdeZipliyor() { return this.falling && this.sekme > 0; }
   curClip() { return this.clip(this.havada() ? this.airClip() : (this.cur ? this.cur.clip : (this.front ? 'on_bosta' : 'yan_yurume'))); }
   curMirror() { return !this.havada() && (this.cur ? this.cur.mirror : (!this.front && this.dir < 0)); }
   curFrame() { return (this.cur || this.havada()) ? this.frameIdx : 0; }
@@ -788,9 +792,12 @@ class DunngaDunya {
     g.globalAlpha = Math.max(0, Math.min(1, alpha)); g.drawImage(im, l, top, w, h); g.restore();
   }
   ciz(g) {
-    const c = this.curClip(); if (!c) return;
+    let c = this.curClip(); if (!c) return;
     if (this.cur && this.cur.hidden) return;
-    const im = this.kare(c.name, this.curFrame()); const s = this.scale(), pm = this.pxPerMeter();
+    let im = this.kare(c.name, this.curFrame()); const s = this.scale(), pm = this.pxPerMeter();
+    if (!im || !im.complete || !im.naturalWidth) {   // kare henuz yuklenmedi: son hazir kareyi Dunnga'nin bugunku yerinde goster
+      if (!this.son) return; ({ im, c } = this.son);
+    }
     const fi = this.curFrame(), mir0 = this.curMirror();
     if (this.cur && (this.cur.descend > 0 || this.cur.air)) this.golge(g, this.x, this.groundY(), 0.5 * pm, Math.max(0.12, 1 - (this.groundY() - this.footY) / (0.8 * this.H)));
     else if (!this.havada()) {
@@ -799,9 +806,12 @@ class DunngaDunya {
       if (c.sh && c.sh[fi]) { const h = c.sh[fi]; scx = mir0 ? this.x + (c.ax - h[0]) * s : this.x + (h[0] - c.ax) * s; sw = h[1] * s; sa = h[2]; }
       this.golge(g, scx, this.footY, sw, sa);
     } else this.golge(g, this.x, this.groundY(), 0.36 * pm, Math.max(0.15, 1 - (this.groundY() - this.footY) / (0.9 * this.H)));
-    if (!im || !im.complete || !im.naturalWidth) { if (this.sonKare) { const k = this.sonKare; g.drawImage(k.im, k.x, k.y, k.w, k.h); } return; }
     g.save();
-    if (this.havada()) { const py = this.footY - this.pivotH; g.translate(this.x, py); g.rotate(this.swing); g.translate(-this.x, -py); }
+    if (this.havada()) { const py = this.footY - (this.dragging ? this.pivotH : c.ay * s * 0.5); g.translate(this.x, py); g.rotate(this.swing); g.translate(-this.x, -py); }
+    if (this.ezilT < 0.32) {   // yere carpma: ayaklarin uzerinde kisa ezilme-esneme
+      const k = Math.exp(-this.ezilT * 14) * Math.cos(this.ezilT * 26) * this.ezilG;
+      g.translate(this.x, this.footY); g.scale(1 + 0.16 * k, 1 - 0.2 * k); g.translate(-this.x, -this.footY);
+    }
     if (this.curMirror()) { g.translate(this.x, 0); g.scale(-1, 1); g.translate(-this.x, 0); }
     const dk = this.dirtLevel(c), dx = this.x - c.ax * s, dy = this.footY - c.ay * s;
     if (dk <= 0.01) g.drawImage(im, dx, dy, c.w * s, c.h * s);
@@ -823,7 +833,7 @@ class DunngaDunya {
     }
     g.restore();
     this.cizSinek(g, c, mir0);
-    if (!this.havada() && !this.curMirror()) this.sonKare = { im, x: this.x - c.ax * s, y: this.footY - c.ay * s, w: c.w * s, h: c.h * s };
+    this.son = { im, c };
   }
   cizYerHalka(g) {   // yerde kalan kement (kovboy sahnesi sonu): Dunnga'nin arkasinda, sonra solar
     if (!(this.yerHT >= 0) || !this.yerH) return;
@@ -909,7 +919,7 @@ class DunngaDunya {
   }
   dragStart(fx, fy) {
     if (this.careLock) return;
-    this.interrupt(); this.on = null; this.sleeping = false; this.pose = 0; this.falling = false; this.dragging = true; this.dragT = 0; this.vy = 0; this.front = true; this.hardFall = false;
+    this.menuOpen = false; this.interrupt(); this.on = null; this.sleeping = false; this.pose = 0; this.falling = false; this.dragging = true; this.dragT = 0; this.vy = 0; this.front = true; this.hardFall = false;
     const c = this.clip(this.airClip()), s = this.scale();
     this.pivotH = c ? c.ay * s * 0.80 : 0.8 * this.pxPerMeter();   // ense: ayaktan govdenin ~%80 yukarisi
     this.grabDx = this.x - fx; this.grabDy = this.footY - fy;        // once oldugu yerde, sonra enseye kayar
@@ -926,7 +936,7 @@ class DunngaDunya {
     const vmax = 2.6 * Math.max(this.W, this.H), esik = 1.2 * this.pxPerMeter();
     let vx = this.fingerVx || 0, vy = this.fingerVy || 0; const v = Math.hypot(vx, vy);
     if (v > vmax) { vx *= vmax / v; vy *= vmax / v; }
-    if (v > esik) { this.vx = vx; this.vy = vy; this.falling = true; this.on = null; this.swingV += -vx / Math.max(200, this.W) * 3; return; }
+    if (v > esik) { this.vx = vx; this.vy = vy; this.falling = true; this.on = null; this.swingV += -vx / Math.max(200, this.W) * 1.2; return; }
     this.vx = 0;
     const p = this.landPlat(this.footY - 3, this.footY + 3);   // tam pencere kenarina birakildi
     if (p) { this.on = { id: p.id, wl: p.wl, y: p.y, l: p.l, r: p.r }; return this.land(); }
@@ -942,7 +952,8 @@ class DunngaDunya {
     this.cur = null; this.q = []; this.front = true;
     if (this.pendingCare >= 0 && !this.on && !hard) { const i = this.pendingCare; this.pendingCare = -1; this.q.push(this.S('on_bosta', { loopFor: 0.3 })); this.q.push(this.S('on_bosta', { loopFor: 0.01, careAfter: i })); return; }
     this.pendingCare = -1;
-    if (hard && this.clip('balon_cak') && this.clip('balon_sersem')) { this.q.push(this.st('balon_cak', 0, -1, false, null)); this.q.push(this.st('balon_sersem', 0, -1, false, null)); }
+    if (hard) { this.ezilT = 0; this.ezilG = 1; }
+    if (hard && this.clip('balon_sersem')) this.q.push(this.st('balon_sersem', 0, -1, false, null));
     else this.q.push(this.S('on_bosta', { loopFor: 0.4 }));
   }
 }
