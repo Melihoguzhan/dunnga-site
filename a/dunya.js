@@ -10,7 +10,7 @@ class DunngaDunya {
     this.splats = []; this.zeds = []; this.sleeping = false; this.pose = 0;
     this.sceneAge = 0; this.hardFall = false; this.swing = 0; this.swingV = 0; this.pivotH = 0; this.tgtDx = 0; this.tgtDy = 0; this.fingerX = 0; this.prevFingerX = 0; this.fingerVx = 0; this.fingerAx = 0; this.lastFingerY = 0;
     this.plats = []; this.on = null; this.pendingCare = -1;   // masaustu: pencere ust kenarlari (platform) ve uzerinde durulan
-    this.dragging = false; this.falling = false; this.vy = 0; this.grabDx = 0; this.grabDy = 0; this.dragT = 0;
+    this.dragging = false; this.falling = false; this.vy = 0; this.vx = 0; this.fingerVy = 0; this.prevFingerY = 0; this.sekme = 0; this.carpmaHizi = 0; this.grabDx = 0; this.grabDy = 0; this.dragT = 0;
     this.actor = null; this.scene = 0; this.sceneStage = 0;
     // bakim (evcil hayvan): 0 ac, 1 su, 2 temiz, 3 uyku; 1 = dolu. Hafif: olmez, ihmal edilince somurtur.
     this.need = [1, 1, 1, 1]; this.NEED_H = [5, 4, 20, 16]; this.NIGHT_MUL = [0.3, 0.3, 0.5, 1];   // v2: yem ~2,5 sa, su ~2 sa, banyo gunde bir, uyku ogleden sonra
@@ -220,7 +220,7 @@ class DunngaDunya {
   startFall() {
     this.on = null; this.cur = null; this.q = []; this.dreamT = -1; if (this.scene) { this.scene = 0; this.actor = null; }
     this.sleeping = false; this.pose = 0; this.careLock = false; this.menuOpen = false;
-    this.falling = true; this.vy = 0; this.dragT = 0; this.front = true; this.hardFall = false; this.swing = 0; this.swingV = 0;
+    this.falling = true; this.vy = 0; this.vx = 0; this.sekme = 0; this.dragT = 0; this.front = true; this.hardFall = false; this.swing = 0; this.swingV = 0;
     this.footY += 3;   // bulundugu kenarin hemen altindan baslar, ayni pencereye geri konmaz
     this.fallY0 = this.footY;
     const c = this.clip(this.airClip()); this.pivotH = c ? c.ay * this.scale() * 0.8 : 0.8 * this.pxPerMeter();
@@ -596,11 +596,30 @@ class DunngaDunya {
       this.swingStep(dt); this.animDrag(); return;
     }
     if (this.falling) {
-      const y0 = this.footY;
-      this.vy += 9.8 * 1.6 * this.pxPerMeter() * dt; this.footY += this.vy * dt; this.dragT += dt; this.swingStep(dt); this.animDrag();
-      const p = this.landPlat(y0, this.footY);
-      if (p) { this.on = { id: p.id, wl: p.wl, y: p.y, l: p.l, r: p.r }; this.land(); }
-      else if (this.footY >= this.zemin) { this.on = null; this.land(); }
+      const y0 = this.footY, ppm = this.pxPerMeter(), m = this.margin();
+      this.vy += 9.8 * 1.6 * ppm * dt; this.footY += this.vy * dt; this.dragT += dt;
+      if (this.vx) {   // yatay ucus: hava surtunmesi, ekran kenarlarindan seker
+        this.x += this.vx * dt; this.vx *= Math.exp(-0.35 * dt);
+        if (this.x < m) { this.x = m; this.vx = Math.abs(this.vx) * 0.55; this.swingV += 4; this.cizgi(); }
+        else if (this.x > this.W - m) { this.x = this.W - m; this.vx = -Math.abs(this.vx) * 0.55; this.swingV -= 4; this.cizgi(); }
+        if (Math.abs(this.vx) < 0.15 * ppm) this.vx = 0;
+      }
+      const tavan = 1.3 * ppm;   // basi ekranin ustune carpar
+      if (this.footY < tavan && this.vy < 0) { this.footY = tavan; this.vy = -this.vy * 0.4; this.cizgi(); }
+      this.swingStep(dt); this.animDrag();
+      if (this.vy > 0) {
+        const p = this.landPlat(y0, this.footY), zem = p ? p.y : (this.footY >= this.zemin ? this.zemin : null);
+        if (zem != null) {
+          if (!this.sekme) this.carpmaHizi = this.vy;
+          const sekmeHizi = this.vy * 0.42;
+          if (sekmeHizi > 0.8 * ppm && this.sekme < 3) {   // yere carpip biraz seker
+            this.footY = zem; this.vy = -sekmeHizi; this.vx *= 0.7; this.sekme++; this.swingV += (Math.random() - 0.5) * 6; this.cizgi();
+          } else {
+            if (p) this.on = { id: p.id, wl: p.wl, y: p.y, l: p.l, r: p.r }; else this.on = null;
+            this.land();
+          }
+        }
+      }
       return;
     }
     this.trackPlat(); if (this.falling) return;
@@ -679,6 +698,7 @@ class DunngaDunya {
     if (cue) this.sceneCue(cue);
     if (cur.careAfter != null) this.care(cur.careAfter);   // pencereden inip bakima gecer
   }
+  cizgi() { if (this.onCarpma) try { this.onCarpma(); } catch (e) { } }
   airClip() { const n = this.dragging ? 'kb_panik' : 'balon_dus'; return this.clip(n) ? n : 'on_kizgin'; }
   animDrag() { const c = this.clip(this.airClip()); if (!c) return; const n = c.n, a = this.dragging ? Math.min(n - 1, Math.floor(n / 3)) : 0; this.frameIdx = a + Math.floor(this.dragT * c.fps) % Math.max(1, n - a); }
   // ensesinden tutulmus sarkac: farenin yatay ivmesi govdeyi ters yone savurur, sonra sonumlenir
@@ -686,6 +706,7 @@ class DunngaDunya {
     const L = Math.max(20, this.pivotH), gr = 9.8 * this.pxPerMeter();
     if (this.dragging) {
       const vx = (this.fingerX - this.prevFingerX) / Math.max(1e-3, dt); this.prevFingerX = this.fingerX;
+      const vy = (this.lastFingerY - this.prevFingerY) / Math.max(1e-3, dt); this.prevFingerY = this.lastFingerY; this.fingerVy += (vy - this.fingerVy) * Math.min(1, dt * 18);
       const ax = (vx - this.fingerVx) / Math.max(1e-3, dt); this.fingerVx += (vx - this.fingerVx) * Math.min(1, dt * 18);
       this.fingerAx += (ax - this.fingerAx) * Math.min(1, dt * 10);
       let acc = -(gr / L) * Math.sin(this.swing) - 4.5 * this.swingV - 0.55 * (this.fingerAx / L) * Math.cos(this.swing);
@@ -893,22 +914,29 @@ class DunngaDunya {
     this.pivotH = c ? c.ay * s * 0.80 : 0.8 * this.pxPerMeter();   // ense: ayaktan govdenin ~%80 yukarisi
     this.grabDx = this.x - fx; this.grabDy = this.footY - fy;        // once oldugu yerde, sonra enseye kayar
     this.tgtDx = 0; this.tgtDy = this.pivotH;
-    this.fingerX = this.prevFingerX = fx; this.lastFingerY = fy; this.fingerVx = 0; this.fingerAx = 0; this.swing = 0; this.swingV = 0;
+    this.fingerX = this.prevFingerX = fx; this.lastFingerY = this.prevFingerY = fy; this.fingerVy = 0; this.vx = 0; this.fingerVx = 0; this.fingerAx = 0; this.swing = 0; this.swingV = 0;
   }
   dragTo(fx, fy) { if (this.dragging) { this.fingerX = fx; this.lastFingerY = fy; this.x = fx + this.grabDx; this.footY = fy + this.grabDy; } }
   // birakildi: dustugu mesafe (nereye konarsa: pencere ya da yer) ekran yuksekliginin yarisindan fazlaysa cakilir, kisaysa ayak ustu
   dragEnd() {
     if (!this.dragging) return; this.dragging = false; this.dragT = 0;
     this.x = Math.max(this.margin(), Math.min(this.W - this.margin(), this.x));
-    this.fallY0 = this.footY;
+    this.fallY0 = this.footY; this.sekme = 0; this.carpmaHizi = 0;
+    // firlatma: birakilma anindaki el hizi Dunnga'ya gecer (yavas birakista eskisi gibi dik duser)
+    const vmax = 2.6 * Math.max(this.W, this.H), esik = 1.2 * this.pxPerMeter();
+    let vx = this.fingerVx || 0, vy = this.fingerVy || 0; const v = Math.hypot(vx, vy);
+    if (v > vmax) { vx *= vmax / v; vy *= vmax / v; }
+    if (v > esik) { this.vx = vx; this.vy = vy; this.falling = true; this.on = null; this.swingV += -vx / Math.max(200, this.W) * 3; return; }
+    this.vx = 0;
     const p = this.landPlat(this.footY - 3, this.footY + 3);   // tam pencere kenarina birakildi
     if (p) { this.on = { id: p.id, wl: p.wl, y: p.y, l: p.l, r: p.r }; return this.land(); }
     if (this.footY >= this.zemin - 2) return this.land();
     this.falling = true; this.vy = 0;
   }
   land() {
-    const hard = this.falling && this.fallY0 != null && this.pendingCare < 0 && (this.groundY() - this.fallY0) > 0.5 * this.H;   // ekran yarisindan fazla dustu
-    this.falling = false; this.dragging = false; this.vy = 0; this.footY = this.groundY(); this.hardFall = false; this.swing = 0; this.swingV = 0;
+    const g = 9.8 * 1.6 * this.pxPerMeter(), vCarp = this.sekme ? this.carpmaHizi : this.vy;
+    const hard = this.falling && this.pendingCare < 0 && vCarp > Math.sqrt(2 * g * 0.5 * this.H);   // ekran yarisindan dusmuş kadar hizli carpti
+    this.falling = false; this.dragging = false; this.vy = 0; this.vx = 0; this.sekme = 0; this.footY = this.groundY(); this.hardFall = false; this.swing = 0; this.swingV = 0;
     this.x = Math.max(this.margin(), Math.min(this.W - this.margin(), this.x));
     if (this.on) this.x = Math.max(this.on.l + 0.05 * this.pxPerMeter(), Math.min(this.on.r - 0.05 * this.pxPerMeter(), this.x));
     this.cur = null; this.q = []; this.front = true;
